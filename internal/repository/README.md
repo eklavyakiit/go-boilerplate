@@ -1,3 +1,3 @@
-# Persistence interfaces and implementations
+# Repository
 
-Add persistence interfaces and implementations here as needed.
+`Store` implements parameterized PostgreSQL queries, row mapping, and transaction boundaries. See [the database guide](../../docs/DATABASE.md).

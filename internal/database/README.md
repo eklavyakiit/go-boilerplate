@@ -1,3 +1,3 @@
-# Database connections and transaction helpers
+# Database
 
-Add database connections and transaction helpers here as needed.
+Read [the PostgreSQL guide](../../docs/DATABASE.md) alongside the pool and migration setup.

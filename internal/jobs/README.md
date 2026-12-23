@@ -1,3 +1,3 @@
-# Background job definitions and consumers
+# Jobs
 
-Add background job definitions and consumers here as needed.
+Read [the background jobs guide](../../docs/BACKGROUND_JOBS.md) alongside the publisher and worker loop.

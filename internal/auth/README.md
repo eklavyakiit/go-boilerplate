@@ -1,3 +1,3 @@
-# Authentication and authorization
+# Auth
 
-Add authentication and authorization here as needed.
+Read [the authentication guide](../../docs/AUTHENTICATION.md) alongside `tokens.go`.

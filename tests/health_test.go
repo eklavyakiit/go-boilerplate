@@ -1,28 +1,32 @@
 package tests
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/eklavyakiit/go-boilerplate/internal/config"
 	"github.com/eklavyakiit/go-boilerplate/internal/routes"
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 func TestHealth(t *testing.T) {
-	handler := routes.New()
+	handler := routes.New(routes.Dependencies{Config: config.Config{RequestTimeout: time.Second}, Log: slog.Default(), Registry: prometheus.NewRegistry()})
+	for _, path := range []string{"/health", "/healthz"} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if response.Code != 200 || response.Body.String() != "{\"status\":\"ok\"}\n" {
+			t.Fatalf("health: %d %q", response.Code, response.Body.String())
+		}
+		if response.Header().Get("Content-Type") != "application/json" || response.Header().Get("X-Request-ID") == "" {
+			t.Fatal("missing response headers")
+		}
+	}
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/healthz", nil))
-
-	if response.Code != http.StatusOK || response.Body.String() != "{\"status\":\"ok\"}\n" {
-		t.Fatalf("health response: status=%d body=%q", response.Code, response.Body.String())
-	}
-	if got := response.Header().Get("Content-Type"); got != "application/json" {
-		t.Errorf("content type = %q, want application/json", got)
-	}
-
-	response = httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/healthz", nil))
-	if response.Code != http.StatusMethodNotAllowed {
-		t.Errorf("POST status = %d, want %d", response.Code, http.StatusMethodNotAllowed)
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/health", nil))
+	if response.Code != 405 {
+		t.Fatalf("method status: %d", response.Code)
 	}
 }

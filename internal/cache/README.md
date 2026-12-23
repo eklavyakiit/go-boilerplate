@@ -1,3 +1,3 @@
-# Cache adapters
+# Cache
 
-Add cache adapters here as needed.
+Read [the caching guide](../../docs/CACHING.md) alongside `cache.go`.

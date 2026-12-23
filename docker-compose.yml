@@ -1,20 +1,109 @@
 name: go-boilerplate
 
+x-database-url: &database-url "postgres://${POSTGRES_USER:-boilerplate}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-boilerplate}?sslmode=disable"
+
+x-common: &common
+  DATABASE_URL: *database-url
+  REDIS_URL: redis://redis:6379/0
+  APP_ENV: "${APP_ENV:-development}"
+  DB_POOL_MIN: "${DB_POOL_MIN:-1}"
+  DB_POOL_MAX: "${DB_POOL_MAX:-10}"
+  LOG_LEVEL: "${LOG_LEVEL:-info}"
+
+x-app: &app
+  image: go-boilerplate:local
+  build: .
+
 services:
-  api:
-    build: .
+  postgres:
+    image: postgres:17-alpine
     environment:
+      POSTGRES_USER: "${POSTGRES_USER:-boilerplate}"
+      POSTGRES_DB: "${POSTGRES_DB:-boilerplate}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *app
+    command: ["/usr/local/bin/api", "migrate", "up"]
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    environment:
+      <<: *common
       HTTP_PORT: "8080"
+      JWT_SECRET: "${JWT_SECRET:?set JWT_SECRET in .env}"
+      ACCESS_TTL: "${ACCESS_TTL:-15m}"
+      REFRESH_TTL: "${REFRESH_TTL:-168h}"
+      CACHE_TTL: "${CACHE_TTL:-30s}"
+      RATE_LIMIT: "${RATE_LIMIT:-120}"
+      AUTH_RATE_LIMIT: "${AUTH_RATE_LIMIT:-15}"
+      RATE_WINDOW: "${RATE_WINDOW:-1m}"
+      CORS_ORIGINS: "${CORS_ORIGINS:-}"
+      TRUSTED_PROXY_CIDRS: "${TRUSTED_PROXY_CIDRS:-}"
+      MAX_BODY_BYTES: "${MAX_BODY_BYTES:-1048576}"
+      REQUEST_TIMEOUT: "${REQUEST_TIMEOUT:-8s}"
+      READ_HEADER_TIMEOUT: "${READ_HEADER_TIMEOUT:-5s}"
+      READ_TIMEOUT: "${READ_TIMEOUT:-10s}"
+      WRITE_TIMEOUT: "${WRITE_TIMEOUT:-15s}"
+      IDLE_TIMEOUT: "${IDLE_TIMEOUT:-60s}"
       SHUTDOWN_TIMEOUT: "${SHUTDOWN_TIMEOUT:-10s}"
+      METRICS_TOKEN: "${METRICS_TOKEN:-}"
+      ENABLE_DOCS: "${ENABLE_DOCS:-true}"
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/ready"]
       interval: 10s
       timeout: 3s
-      retries: 3
+      retries: 6
     stop_grace_period: 30s
+    restart: unless-stopped
 
   worker:
-    build: .
+    <<: *app
     command: ["/usr/local/bin/worker"]
+    environment:
+      <<: *common
+      WORKER_CONCURRENCY: "${WORKER_CONCURRENCY:-4}"
+      WORKER_METRICS_ADDR: "${WORKER_METRICS_ADDR:-}"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
